@@ -5,6 +5,7 @@
 // Verified against the decrypted YouTube 21.07.4 executable.
 @interface MDXPlaybackRouteButtonController : NSObject
 - (void)didPressButton:(id)button;
+- (id)activeRouteButton;
 - (void)presentAvailableScreensFromButton:(id)button;
 @end
 
@@ -12,13 +13,19 @@
 %hook MDXPlaybackRouteButtonController
 
 - (void)didPressButton:(id)button {
-    if (button &&
-        [[NSUserDefaults standardUserDefaults] boolForKey:@"fixCasting_enabled"]) {
+    if ([[NSUserDefaults standardUserDefaults] boolForKey:@"fixCasting_enabled"]) {
+        // performPlaybackRouteButtonAction deliberately calls didPressButton:nil.
+        // Resolve its anchor using YouTube's own visible-button lookup.
+        id anchor = button ?: [self activeRouteButton];
+        if (!anchor) {
+            %orig;
+            return;
+        }
         // Open the existing picker with its original sender/anchor. Its native
         // implementation retains device selection and connected-session UI.
         // This bypasses only the permission/discovery gate on the button path;
         // it does not grant network access or change saved pairing data.
-        [self presentAvailableScreensFromButton:button];
+        [self presentAvailableScreensFromButton:anchor];
         return;
     }
     %orig;
@@ -41,6 +48,7 @@ static BOOL UYTMatchesCastMethod(Class cls, SEL selector, const char *encoding) 
         // Leave other versions, absent classes and changed signatures alone.
         if ([version isEqualToString:@"21.07.4"] && cls &&
             UYTMatchesCastMethod(cls, @selector(didPressButton:), "v24@0:8@16") &&
+            UYTMatchesCastMethod(cls, @selector(activeRouteButton), "@16@0:8") &&
             UYTMatchesCastMethod(cls, @selector(presentAvailableScreensFromButton:),
                                  "v24@0:8@16")) {
             %init(UYTLinkedTVCasting21074);
